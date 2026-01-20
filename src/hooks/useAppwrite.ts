@@ -1,9 +1,11 @@
-// Appwrite-ready hook pattern
-// Replace with actual Appwrite SDK integration when ready
-
+// Appwrite Integration Hook
 import { useState, useEffect } from "react";
+import { databases } from "../lib/appwrite";
 
-// Mock data types
+// Database and Collection IDs
+const DATABASE_ID = "696cc77f003a45278198";
+
+// Data types
 export interface Notice {
   id: string;
   title: string;
@@ -41,19 +43,14 @@ export function useAppwrite<T>(collection: string) {
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    // Simulate API call
     const fetchData = async () => {
       try {
         setLoading(true);
-        // This would be replaced with actual Appwrite SDK call:
-        // const response = await databases.listDocuments(DATABASE_ID, collection);
-        // setData(response.documents);
-        
-        // For now, return mock data
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        setData([]);
+        const response = await databases.listDocuments(DATABASE_ID, collection);
+        setData(response.documents as T[]);
       } catch (err) {
         setError(err as Error);
+        console.error(`Error fetching ${collection}:`, err);
       } finally {
         setLoading(false);
       }
@@ -63,18 +60,40 @@ export function useAppwrite<T>(collection: string) {
   }, [collection]);
 
   const create = async (item: Omit<T, "id">) => {
-    // Appwrite: await databases.createDocument(DATABASE_ID, collection, ID.unique(), item);
-    console.log("Creating:", item);
+    try {
+      const { ID } = await import("appwrite");
+      await databases.createDocument(DATABASE_ID, collection, ID.unique(), item);
+      // Refetch data
+      const response = await databases.listDocuments(DATABASE_ID, collection);
+      setData(response.documents as T[]);
+    } catch (err) {
+      console.error("Error creating document:", err);
+      throw err;
+    }
   };
 
   const update = async (id: string, item: Partial<T>) => {
-    // Appwrite: await databases.updateDocument(DATABASE_ID, collection, id, item);
-    console.log("Updating:", id, item);
+    try {
+      await databases.updateDocument(DATABASE_ID, collection, id, item);
+      // Refetch data
+      const response = await databases.listDocuments(DATABASE_ID, collection);
+      setData(response.documents as T[]);
+    } catch (err) {
+      console.error("Error updating document:", err);
+      throw err;
+    }
   };
 
   const remove = async (id: string) => {
-    // Appwrite: await databases.deleteDocument(DATABASE_ID, collection, id);
-    console.log("Removing:", id);
+    try {
+      await databases.deleteDocument(DATABASE_ID, collection, id);
+      // Refetch data
+      const response = await databases.listDocuments(DATABASE_ID, collection);
+      setData(response.documents as T[]);
+    } catch (err) {
+      console.error("Error deleting document:", err);
+      throw err;
+    }
   };
 
   return { data, loading, error, create, update, remove, setData };
