@@ -1,104 +1,138 @@
-import { useState } from "react";
-import { Plus } from "lucide-react";
+import { useState, useEffect } from "react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { NoticeList, Notice } from "@/components/notices/NoticeList";
 import { NoticePreview } from "@/components/notices/NoticePreview";
 import { CreateNoticeModal } from "@/components/notices/CreateNoticeModal";
+import { Plus } from "lucide-react";
+import { databases } from "@/lib/appwrite"; 
+import { ID } from "appwrite";
 
-const initialNotices: Notice[] = [
-  {
-    id: "1",
-    title: "Winter Vacation Announcement",
-    date: "2024-12-20",
-    description: "School will remain closed from December 24th to January 2nd for winter vacation. All students are advised to complete their holiday homework during this period.",
-    priority: "high",
-  },
-  {
-    id: "2",
-    title: "Annual Day Celebration",
-    date: "2024-12-15",
-    description: "We are pleased to announce our Annual Day celebration on January 15th. Parents are cordially invited to attend the event.",
-    priority: "low",
-  },
-  {
-    id: "3",
-    title: "Exam Schedule Released",
-    date: "2024-12-10",
-    description: "The final examination schedule for all classes has been released. Students can collect the timetable from their respective class teachers.",
-    priority: "high",
-  },
-  {
-    id: "4",
-    title: "Parent-Teacher Meeting",
-    date: "2024-12-05",
-    description: "PTM for all classes will be held on December 8th from 9 AM to 1 PM. Parents are requested to attend without fail.",
-    priority: "low",
-  },
-];
+// 🔴 TODO: PASTE YOUR ACTUAL APPWRITE IDS HERE
+const DB_ID = '696cc77f003a45278198'; 
+const COLLECTION_ID = 'notices'; 
 
-export default function Notices() {
-  const [notices, setNotices] = useState<Notice[]>(initialNotices);
+const Notices = () => {
+  // 1. State for Real Data
+  const [notices, setNotices] = useState<Notice[]>([]);
   const [selectedNotice, setSelectedNotice] = useState<Notice | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const handleCreateNotice = (newNotice: Omit<Notice, "id">) => {
-    const notice: Notice = {
-      ...newNotice,
-      id: Date.now().toString(),
+  // 2. Fetch Data from Appwrite on Load
+  useEffect(() => {
+    const fetchNotices = async () => {
+      try {
+        const response = await databases.listDocuments(DB_ID, COLLECTION_ID);
+        
+        // Convert Appwrite format to your UI format
+        // We map 'content' (DB) to 'description' (UI)
+        const mappedNotices: Notice[] = response.documents.map((doc: any) => ({
+          id: doc.$id, 
+          title: doc.title,
+          date: doc.date,
+          description: doc.content, 
+          priority: doc.priority || "low",
+        }));
+
+        setNotices(mappedNotices);
+        // Select the first notice by default if available
+        if (mappedNotices.length > 0) setSelectedNotice(mappedNotices[0]);
+      } catch (error) {
+        console.error("Error fetching notices:", error);
+      } finally {
+        setIsLoading(false);
+      }
     };
-    setNotices([notice, ...notices]);
-    setSelectedNotice(notice);
+    fetchNotices();
+  }, []);
+
+  // 3. Create Notice Function (Connects to your Modal)
+  const handleCreateNotice = async (newNoticeData: any) => {
+    try {
+      // Step A: Save to Appwrite Database
+      const response = await databases.createDocument(
+        DB_ID,
+        COLLECTION_ID,
+        ID.unique(),
+        {
+          title: newNoticeData.title,
+          content: newNoticeData.description, // Mapping UI 'description' to DB 'content'
+          date: newNoticeData.date,
+          priority: newNoticeData.priority
+        }
+      );
+
+      // Step B: Update the Screen Instantly
+      const createdNotice: Notice = {
+        id: response.$id,
+        title: response.title,
+        date: response.date,
+        description: response.content,
+        priority: response.priority
+      };
+
+      setNotices([createdNotice, ...notices]);
+      setSelectedNotice(createdNotice);
+      setIsCreateOpen(false); // Close the modal
+      alert("✅ Notice Published Successfully!");
+
+    } catch (error: any) {
+      alert("❌ Failed to create notice: " + error.message);
+    }
   };
 
   return (
-    <AdminLayout breadcrumbs={[{ label: "Notice Board" }]}>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <AdminLayout>
+      <div className="h-[calc(100vh-2rem)] flex flex-col">
+        {/* Header Section */}
+        <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="font-heading text-2xl lg:text-3xl font-bold text-foreground">
-              Notice Board
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Manage and publish notices for your school website.
-            </p>
+            <h1 className="text-3xl font-heading font-bold text-navy">Notice Board</h1>
+            <p className="text-muted-foreground mt-1">Manage announcements for the school website</p>
           </div>
-          <Button
-            className="lamp-btn-primary rounded-xl px-6"
-            onClick={() => setIsModalOpen(true)}
+          <Button 
+            onClick={() => setIsCreateOpen(true)}
+            className="bg-lamp-mustard hover:bg-lamp-mustard/90 text-navy font-semibold gap-2"
           >
-            <Plus className="w-5 h-5 mr-2" />
+            <Plus className="w-4 h-4" />
             Create Notice
           </Button>
         </div>
 
-        {/* Split View */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Notice List */}
-          <div className="lamp-card-elevated p-6">
-            <h2 className="font-heading text-lg font-bold text-foreground mb-4">
-              All Notices ({notices.length})
-            </h2>
-            <NoticeList
-              notices={notices}
-              selectedId={selectedNotice?.id}
-              onSelect={setSelectedNotice}
-            />
+        {/* Main Content Grid */}
+        <div className="flex-1 grid grid-cols-12 gap-6 min-h-0">
+          
+          {/* LEFT COLUMN: List of Notices */}
+          <div className="col-span-12 lg:col-span-5 overflow-y-auto pr-2">
+            {isLoading ? (
+              <div className="flex items-center justify-center h-40 text-gray-500">
+                Loading notices...
+              </div>
+            ) : (
+              <NoticeList 
+                notices={notices}
+                selectedId={selectedNotice?.id}
+                onSelect={setSelectedNotice}
+              />
+            )}
           </div>
 
-          {/* Preview */}
-          <div className="lamp-card-elevated p-6 min-h-[400px]">
+          {/* RIGHT COLUMN: Preview Panel */}
+          <div className="hidden lg:block lg:col-span-7 bg-muted/30 rounded-2xl p-6 overflow-y-auto">
             <NoticePreview notice={selectedNotice} />
           </div>
         </div>
-      </div>
 
-      <CreateNoticeModal
-        open={isModalOpen}
-        onOpenChange={setIsModalOpen}
-        onSubmit={handleCreateNotice}
-      />
+        {/* The Modal Component (Hidden by default) */}
+        <CreateNoticeModal 
+          open={isCreateOpen} 
+          onOpenChange={setIsCreateOpen}
+          onSubmit={handleCreateNotice}
+        />
+      </div>
     </AdminLayout>
   );
-}
+};
+
+export default Notices;

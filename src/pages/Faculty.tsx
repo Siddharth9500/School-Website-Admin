@@ -1,120 +1,181 @@
-import { useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useState, useEffect } from "react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { Button } from "@/components/ui/button";
+import { FacultyCard } from "@/components/faculty/FacultyCard"; 
+import { Plus, Loader2 } from "lucide-react";
+import { databases, storage } from "@/lib/appwrite";
+import { ID } from "appwrite";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { FacultyCard, type Faculty as FacultyType } from "@/components/faculty/FacultyCard";
+import { Label } from "@/components/ui/label";
 
-const initialFaculty: FacultyType[] = [
-  {
-    id: "1",
-    name: "Dr. Anita Sharma",
-    subject: "Mathematics",
-    experience: "15 years",
-    photo: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&h=400&fit=crop",
-  },
-  {
-    id: "2",
-    name: "Mr. Rajesh Kumar",
-    subject: "Physics",
-    experience: "12 years",
-    photo: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=400&h=400&fit=crop",
-  },
-  {
-    id: "3",
-    name: "Mrs. Priya Patel",
-    subject: "English Literature",
-    experience: "10 years",
-    photo: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&h=400&fit=crop",
-  },
-  {
-    id: "4",
-    name: "Dr. Suresh Mehra",
-    subject: "Chemistry",
-    experience: "18 years",
-    photo: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=400&fit=crop",
-  },
-  {
-    id: "5",
-    name: "Ms. Kavita Reddy",
-    subject: "Biology",
-    experience: "8 years",
-    photo: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400&h=400&fit=crop",
-  },
-  {
-    id: "6",
-    name: "Mr. Amit Singh",
-    subject: "Computer Science",
-    experience: "6 years",
-    photo: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&h=400&fit=crop",
-  },
-];
+// 🔴 TODO: PASTE YOUR ACTUAL APPWRITE IDS HERE
+const DB_ID = '696cc77f003a45278198'; 
+const COLLECTION_ID = 'faculty'; 
+const BUCKET_ID = '696d15640025ce6316c0'; 
 
-export default function Faculty() {
-  const [faculty, setFaculty] = useState<FacultyType[]>(initialFaculty);
-  const [searchQuery, setSearchQuery] = useState("");
+const Faculty = () => {
+  const [facultyList, setFacultyList] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
 
-  const filteredFaculty = faculty.filter(
-    (f) =>
-      f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      f.subject.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Form State
+  const [newName, setNewName] = useState("");
+  const [newSubject, setNewSubject] = useState("");
+  const [newExperience, setNewExperience] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
 
-  const handleUpdate = (updatedFaculty: FacultyType) => {
-    setFaculty(
-      faculty.map((f) => (f.id === updatedFaculty.id ? updatedFaculty : f))
-    );
+  // 1. Fetch Faculty List on Load
+  useEffect(() => {
+    const fetchFaculty = async () => {
+      try {
+        const response = await databases.listDocuments(DB_ID, COLLECTION_ID);
+        const mapped = response.documents.map((doc: any) => ({
+          id: doc.$id,
+          name: doc.name,
+          subject: doc.subject,
+          experience: doc.experience,
+          photoId: doc.photoId, 
+        }));
+        setFacultyList(mapped);
+      } catch (error) {
+        console.error("Error fetching faculty:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchFaculty();
+  }, []);
+
+  // 2. Handle "Add Faculty"
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!imageFile) return alert("Please select a photo!");
+
+    setIsUploading(true);
+    try {
+      // Step A: Upload Photo
+      const fileUpload = await storage.createFile(
+        BUCKET_ID,
+        ID.unique(),
+        imageFile
+      );
+      const fileId = fileUpload.$id;
+
+      // Step B: Save Data
+      const response = await databases.createDocument(
+        DB_ID,
+        COLLECTION_ID,
+        ID.unique(),
+        {
+          name: newName,
+          subject: newSubject,
+          experience: newExperience,
+          photoId: fileId,
+        }
+      );
+
+      // Step C: Update UI
+      const newTeacher = {
+        id: response.$id,
+        name: response.name,
+        subject: response.subject,
+        experience: response.experience,
+        photoId: response.photoId,
+      };
+
+      setFacultyList([newTeacher, ...facultyList]);
+      setIsCreateOpen(false); 
+      setNewName("");
+      setNewSubject("");
+      setNewExperience("");
+      setImageFile(null);
+      alert("✅ Faculty Added Successfully!");
+
+    } catch (error: any) {
+      alert("❌ Failed: " + error.message);
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   return (
-    <AdminLayout breadcrumbs={[{ label: "Faculty Directory" }]}>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <AdminLayout>
+      <div className="h-full flex flex-col">
+        <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="font-heading text-2xl lg:text-3xl font-bold text-foreground">
-              Faculty Directory
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Manage your school's teaching staff.
-            </p>
+            <h1 className="text-3xl font-heading font-bold text-navy">Faculty Directory</h1>
+            <p className="text-muted-foreground mt-1">Manage teacher profiles</p>
           </div>
-          <Button className="lamp-btn-primary rounded-xl px-6">
-            <Plus className="w-5 h-5 mr-2" />
-            Add Faculty
-          </Button>
+          
+          <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-lamp-mustard hover:bg-lamp-mustard/90 text-navy font-semibold gap-2">
+                <Plus className="w-4 h-4" />
+                Add Faculty
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Add New Faculty Member</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleCreate} className="space-y-4 mt-4">
+                <div>
+                  <Label>Full Name</Label>
+                  <Input value={newName} onChange={e => setNewName(e.target.value)} required />
+                </div>
+                <div>
+                  <Label>Subject</Label>
+                  <Input value={newSubject} onChange={e => setNewSubject(e.target.value)} required />
+                </div>
+                <div>
+                  <Label>Experience</Label>
+                  <Input value={newExperience} onChange={e => setNewExperience(e.target.value)} placeholder="e.g. 5 Years" required />
+                </div>
+                <div>
+                  <Label>Profile Photo</Label>
+                  <Input 
+                    type="file" 
+                    accept="image/*"
+                    onChange={e => setImageFile(e.target.files?.[0] || null)} 
+                    required 
+                  />
+                </div>
+                <Button type="submit" className="w-full bg-navy" disabled={isUploading}>
+                  {isUploading ? "Uploading..." : "Save Faculty"}
+                </Button>
+              </form>
+            </DialogContent>
+          </Dialog>
         </div>
 
-        {/* Search Bar */}
-        <div className="relative max-w-md">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-          <Input
-            placeholder="Search by name or subject..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-12 rounded-xl border-border h-12"
-          />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 overflow-y-auto pb-10">
+          {isLoading ? (
+            <p>Loading faculty...</p>
+          ) : (
+            facultyList.map((faculty) => (
+              <FacultyCard 
+                key={faculty.id} 
+                faculty={{
+                  ...faculty,
+                  // We construct a view URL for the admin preview too
+                  photo: `https://cloud.appwrite.io/v1/storage/buckets/${BUCKET_ID}/files/${faculty.photoId}/view?project=${'696cc73500312d213cc4'}` 
+                }}
+                onUpdate={() => {}} 
+              />
+            ))
+          )}
         </div>
-
-        {/* Faculty Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredFaculty.map((f, index) => (
-            <div
-              key={f.id}
-              className="animate-slide-up"
-              style={{ animationDelay: `${index * 50}ms` }}
-            >
-              <FacultyCard faculty={f} onUpdate={handleUpdate} />
-            </div>
-          ))}
-        </div>
-
-        {filteredFaculty.length === 0 && (
-          <div className="text-center py-12">
-            <p className="text-muted-foreground">No faculty members found.</p>
-          </div>
-        )}
       </div>
     </AdminLayout>
   );
-}
+};
+
+export default Faculty;
