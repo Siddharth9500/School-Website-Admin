@@ -22,9 +22,38 @@ export default function Gallery() {
     setImages(images.filter((img) => img.id !== id));
   };
 
-  const handleUpload = (files: FileList) => {
-    // In production, this would upload to storage
-    console.log("Uploading files:", files);
+  const handleUpload = async (files: FileList) => {
+    try {
+      const fileArray = Array.from(files);
+      for (const file of fileArray) {
+        // 1) Upload to Appwrite Storage
+        const fileUpload = await storage.createFile(BUCKET_ID, ID.unique(), file);
+        const fileId = fileUpload.$id;
+
+        // 2) Create a gallery document linking to the file
+        const src = `https://cloud.appwrite.io/v1/storage/buckets/${BUCKET_ID}/files/${fileId}/view?project=${'696cc73500312d213cc4'}`;
+        // Only send fields defined in the collection schema. The storage URL is built client-side.
+        // Use a numeric galleryId (timestamp) because the collection expects a 64-bit integer
+        const numericGalleryId = Date.now();
+        const doc = await databases.createDocument(DB_ID, COLLECTION_ID, ID.unique(), {
+          galleryId: fileId,  // ← Save the actual Appwrite file ID
+          title: file.name,
+          createdDate: new Date().toISOString(),
+          isActive: true,
+        });
+
+        // 3) Update local UI
+        setImages((prev) => [
+          { id: doc.$id || fileId, src, alt: file.name },
+          ...prev,
+        ]);
+      }
+
+      alert('✅ Upload complete');
+    } catch (err: any) {
+      console.error('Upload failed:', err);
+      alert('❌ Upload failed: ' + (err.message || err));
+    }
   };
 
   return (
@@ -45,9 +74,6 @@ export default function Gallery() {
             <TabsTrigger value="gallery" className="rounded-lg">
               Photo Gallery
             </TabsTrigger>
-            <TabsTrigger value="facilities" className="rounded-lg">
-              Facilities
-            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="gallery" className="space-y-6 animate-fade-in">
@@ -65,21 +91,7 @@ export default function Gallery() {
             </div>
           </TabsContent>
 
-          <TabsContent value="facilities" className="space-y-6 animate-fade-in">
-            <UploadZone onUpload={handleUpload} />
-            
-            <div className="lamp-card-elevated p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-heading text-lg font-bold text-foreground">
-                  Facility Images
-                </h2>
-              </div>
-              <GalleryGrid 
-                images={images.slice(0, 4)} 
-                onDelete={handleDelete} 
-              />
-            </div>
-          </TabsContent>
+          {/* Facilities tab removed */}
         </Tabs>
       </div>
     </AdminLayout>

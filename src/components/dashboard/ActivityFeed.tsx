@@ -17,6 +17,7 @@ const activities: Activity[] = [
   { id: "6", type: "notice", message: "Holiday notice published", time: "5 hours ago" },
 ];
 
+
 const iconMap = {
   inquiry: UserPlus,
   notice: Bell,
@@ -33,39 +34,7 @@ const colorMap = {
 
 export function ActivityFeed() {
   return (
-    <div className="lamp-card-elevated p-6">
-      <h3 className="font-heading text-lg font-bold text-foreground mb-4">
-        Live Activity Feed
-      </h3>
-      
-      <div className="space-y-4">
-        {activities.map((activity, index) => {
-          const Icon = iconMap[activity.type];
-          return (
-            <div
-              key={activity.id}
-              className="flex items-start gap-3 animate-slide-up"
-              style={{ animationDelay: `${index * 50}ms` }}
-            >
-              <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0", colorMap[activity.type])}>
-                <Icon className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-foreground font-medium truncate">
-                  {activity.message}
-                </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {activity.time}
-                </p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      
-      <button className="w-full mt-4 py-2 text-sm font-medium text-lamp-mustard hover:text-lamp-mustard-hover transition-colors">
-        View All Activity →
-      </button>
-    </div>
+    <>
+    </>
   );
 }
